@@ -23,6 +23,7 @@ jobs:
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_HOST: ${{ secrets.IG_HOST }}
       - name: save
         if: always()
         run: |
