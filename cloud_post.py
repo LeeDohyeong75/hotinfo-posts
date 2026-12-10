@@ -47,7 +47,8 @@ def post_threads(p, uid, tok):
 
 
 def ig(method, path, params):
-    return http(method, 'https://graph.instagram.com/%s%s' % (IG_VER, path), params)
+    host = 'graph.facebook.com' if os.environ.get('IG_HOST') == 'facebook' else 'graph.instagram.com'
+    return http(method, 'https://%s/%s%s' % (host, IG_VER, path), params)
 
 
 def wait_ready(cid, tok):
