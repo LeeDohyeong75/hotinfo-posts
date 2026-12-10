@@ -1,0 +1,32 @@
+name: post
+on:
+  schedule:
+    - cron: '0 22 * * *'
+    - cron: '45 2 * * *'
+    - cron: '45 8 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: post
+  cancel-in-progress: false
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - name: post
+        run: python3 cloud_post.py
+        env:
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      - name: save
+        if: always()
+        run: |
+          git config user.name hotinfo-bot
+          git config user.email bot@users.noreply.github.com
+          git add -A posts
+          git diff --cached --quiet || (git commit -q -m done && git pull --rebase -q && git push -q)
