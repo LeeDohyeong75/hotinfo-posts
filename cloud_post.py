@@ -32,9 +32,11 @@ def threads(method, path, params):
     raise last
 
 
-def post_threads(p, uid, tok):
-    d = {'media_type': 'TEXT', 'text': p['threads_text'][:500], 'access_token': tok}
-    if p.get('threads_link'): d['link_attachment'] = p['threads_link']
+def post_threads(p, uid, tok, text=None, reply_to=None, link=None):
+    d = {'media_type': 'TEXT', 'text': (text if text is not None else p['threads_text'])[:500], 'access_token': tok}
+    if reply_to: d['reply_to_id'] = reply_to
+    lk = link if text is not None else p.get('threads_link')
+    if lk: d['link_attachment'] = lk
     cid = threads('POST', '/v1.0/%s/threads' % uid, d)['id']
     last = None
     for w in (3, 8, 20):
@@ -83,7 +85,7 @@ def main():
         p = json.load(open(f, encoding='utf-8'))
         dn = os.path.join(d, 'done.json')
         done = json.load(open(dn, encoding='utf-8')) if os.path.isfile(dn) else {}
-        need = (['threads'] if th_tok else []) + (['instagram'] if ig_tok else [])
+        need = (['threads'] if th_tok else []) + (['threads_reply'] if th_tok and p.get('threads_reply') else []) + (['instagram'] if ig_tok else [])
         if all(k in done for k in need): continue
         items.append((p['publish_at'], d, p, done, dn))
     items.sort(key=lambda x: x[0])
@@ -105,6 +107,14 @@ def main():
                 print('올림:', d, name)
             except Exception as e:
                 fail += 1; print('실패:', d, name, str(e)[:300])
+            json.dump(done, open(dn, 'w', encoding='utf-8'))
+        if th_tok and p.get('threads_reply') and 'threads' in done and 'threads_reply' not in done:
+            try:
+                time.sleep(5)
+                done['threads_reply'] = post_threads(p, th_id, th_tok, text=p['threads_reply'], reply_to=done['threads'])
+                print('올림:', d, 'threads_reply')
+            except Exception as e:
+                fail += 1; print('실패:', d, 'threads_reply', str(e)[:300])
             json.dump(done, open(dn, 'w', encoding='utf-8'))
     return 1 if fail else 0
 
