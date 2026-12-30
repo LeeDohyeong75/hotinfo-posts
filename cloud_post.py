@@ -53,8 +53,8 @@ def ig(method, path, params):
     return http(method, 'https://%s/%s%s' % (host, IG_VER, path), params)
 
 
-def wait_ready(cid, tok):
-    for _ in range(30):
+def wait_ready(cid, tok, tries=30):
+    for _ in range(tries):
         try:
             s = ig('GET', '/' + cid, {'fields': 'status_code', 'access_token': tok}).get('status_code')
         except Exception:
@@ -76,6 +76,33 @@ def post_instagram(p, uid, tok):
     return ig('POST', '/%s/media_publish' % uid, {'creation_id': c, 'access_token': tok})['id']
 
 
+def reel_publish(cid, tok):
+    wait_ready(cid, tok, 90)
+    return ig('POST', '/%s/media_publish' % UID[0], {'creation_id': cid, 'access_token': tok})['id']
+
+
+UID = ['']
+
+
+def post_reel(p, uid, tok):
+    UID[0] = uid
+    cap = p['ig_caption'][:2200]
+    try:
+        c = ig('POST', '/%s/media' % uid, {'media_type': 'REELS', 'video_url': p['reel'], 'caption': cap,
+                                           'share_to_feed': 'true', 'access_token': tok})['id']
+        return reel_publish(c, tok)
+    except Exception as e:
+        print('  릴스 주소 방식 실패, 직접 올리기로 다시 시도:', str(e)[:200])
+    data = urllib.request.urlopen(p['reel'], timeout=180).read()
+    r = ig('POST', '/%s/media' % uid, {'media_type': 'REELS', 'upload_type': 'resumable', 'caption': cap,
+                                       'share_to_feed': 'true', 'access_token': tok})
+    req = urllib.request.Request(r.get('uri') or 'https://rupload.facebook.com/ig-api-upload/%s/%s' % (IG_VER, r['id']),
+                                 data=data, method='POST',
+                                 headers={'Authorization': 'OAuth ' + tok, 'offset': '0', 'file_size': str(len(data))})
+    urllib.request.urlopen(req, timeout=300).read()
+    return reel_publish(r['id'], tok)
+
+
 def main():
     th_tok, th_id = os.environ.get('THREADS_TOKEN', ''), os.environ.get('THREADS_USER_ID', '')
     ig_tok, ig_id = os.environ.get('IG_TOKEN', ''), os.environ.get('IG_USER_ID', '')
@@ -85,7 +112,7 @@ def main():
         p = json.load(open(f, encoding='utf-8'))
         dn = os.path.join(d, 'done.json')
         done = json.load(open(dn, encoding='utf-8')) if os.path.isfile(dn) else {}
-        need = (['threads'] if th_tok else []) + (['threads_reply'] if th_tok and p.get('threads_reply') else []) + (['instagram'] if ig_tok else [])
+        need = (['threads'] if th_tok else []) + (['threads_reply'] if th_tok and p.get('threads_reply') else []) + (['instagram'] if ig_tok else []) + (['instagram_reel'] if ig_tok and p.get('reel') else [])
         if all(k in done for k in need): continue
         items.append((p['publish_at'], d, p, done, dn))
     items.sort(key=lambda x: x[0])
@@ -100,8 +127,9 @@ def main():
             print('아직 이름:', d, '(%d분 뒤)' % ((at - now) // 60)); continue
         if at > now:
             print('기다리는 중:', d, '%d초' % (at - now)); sys.stdout.flush(); time.sleep(at - now)
-        for name, tok, uid, fn in (('threads', th_tok, th_id, post_threads), ('instagram', ig_tok, ig_id, post_instagram)):
+        for name, tok, uid, fn in (('threads', th_tok, th_id, post_threads), ('instagram', ig_tok, ig_id, post_instagram), ('instagram_reel', ig_tok, ig_id, post_reel)):
             if not tok or name in done: continue
+            if name == 'instagram_reel' and not p.get('reel'): continue
             try:
                 done[name] = fn(p, uid, tok)
                 print('올림:', d, name)
