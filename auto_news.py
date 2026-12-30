@@ -510,7 +510,7 @@ def main():
         try:
             article = fetch_text(url)
         except Exception as e:
-            print('   원문을 읽지 못해 건너뜁니다:', str(e)[:80]); continue
+            print('   원문을 읽지 못해 건너뜁니다:', str(e)[:80], '|', url[:140]); continue
         if len(article) < 500:
             print('   원문 글이 너무 짧아 건너뜁니다.'); continue
         if body_length(article) < 1200 and it not in retry_thin:
