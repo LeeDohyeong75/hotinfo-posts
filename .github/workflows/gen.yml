@@ -1,0 +1,49 @@
+name: gen
+on:
+  schedule:
+    - cron: '0 12 * * 0-5'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: gen
+  cancel-in-progress: false
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      TZ: Asia/Seoul
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: install
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-cjk
+          pip install -q pillow google-api-python-client google-auth-oauthlib pynacl
+      - name: secrets to files
+        env:
+          OPENAI_KEY: ${{ secrets.OPENAI_KEY }}
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+          YOUTUBE_CLIENT: ${{ secrets.YOUTUBE_CLIENT }}
+        run: |
+          printf '%s' "$OPENAI_KEY" > openai_key.txt
+          if [ -n "$YOUTUBE_TOKEN" ]; then printf '%s' "$YOUTUBE_TOKEN" > youtube_token.json; fi
+          if [ -n "$YOUTUBE_CLIENT" ]; then printf '%s' "$YOUTUBE_CLIENT" > client_secret.json; fi
+      - name: run
+        run: python3 auto_run.py
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          THREADS_JSON: ${{ secrets.THREADS_JSON }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      - name: save state
+        if: always()
+        run: |
+          git config user.name hotinfo-bot
+          git config user.email bot@users.noreply.github.com
+          git add used_articles.json || true
+          git diff --cached --quiet || (git commit -q -m state && git pull --rebase --autostash -q && git push -q)
