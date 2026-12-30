@@ -84,6 +84,7 @@ def ask(key, prompt, tools=None, json_mode=False):
             tried.append(m)
             try:
                 out = call_openai(key, m, prompt, tools, json_mode)
+                if _GOOD[0] != m: print('  (사용 모델: %s)' % m)
                 _GOOD[0] = m
                 return out
             except RuntimeError as e:
