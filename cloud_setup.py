@@ -97,6 +97,7 @@ def program_files():
         if p.is_file() and not (set(p.relative_to(HERE).parts) & SKIP) and p.suffix != '.pyc': res.append(p)
     for n in OPTIONAL:
         if (HERE / n).is_file(): res.append(HERE / n)
+    for p in sorted((HERE / '주제').glob('*.json')): res.append(p)      # AI 에게 보여 주는 '형식 예시'
     return res
 
 
