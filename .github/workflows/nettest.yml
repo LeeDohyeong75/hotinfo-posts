@@ -1,0 +1,17 @@
+name: nettest
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 net_test.py
+      - name: save
+        run: |
+          git config user.name hotinfo-bot
+          git config user.email bot@users.noreply.github.com
+          git add nettest_result.txt
+          git diff --cached --quiet || (git commit -q -m nettest && git pull --rebase --autostash -q && git push -q)
