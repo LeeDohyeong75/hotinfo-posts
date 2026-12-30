@@ -65,6 +65,26 @@ jobs:
 """
 
 
+NETTEST = """name: nettest
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 net_test.py
+      - name: save
+        run: |
+          git config user.name hotinfo-bot
+          git config user.email bot@users.noreply.github.com
+          git add nettest_result.txt
+          git diff --cached --quiet || (git commit -q -m nettest && git pull --rebase --autostash -q && git push -q)
+"""
+
+
 def q(path): return urllib.parse.quote(path)
 
 
@@ -152,6 +172,9 @@ def main():
         print('GitHub 연결이 안 되어 있습니다. github_register.bat 을 먼저 실행하세요.'); return 1
     if '--notify-test' in sys.argv: return notify_test()
     if '--status' in sys.argv: return status()
+    if '--nettest' in sys.argv:
+        Q.gh('POST', Q.repo('/actions/workflows/nettest.yml/dispatches'), {'ref': Q.CONF['branch']})
+        print('서버에서 한국 사이트 접속 확인을 시작했습니다. 1~2분 뒤 끝납니다. 끝나면 Claude 에게 "점검 끝"이라고 알려 주세요.'); return 0
     if '--run' in sys.argv:
         Q.gh('POST', Q.repo('/actions/workflows/gen.yml/dispatches'), {'ref': Q.CONF['branch']})
         print('서버에서 지금 한 번 실행하도록 요청했습니다. 15~40분 걸립니다.')
@@ -162,6 +185,7 @@ def main():
     Q.sync()                      # 올리기 프로그램, 인스타·쓰레드 연결 정보
     set_secrets()
     Q.put('.github/workflows/gen.yml', GEN.encode('utf-8'), 'update schedule')
+    Q.put('.github/workflows/nettest.yml', NETTEST.encode('utf-8'), 'nettest')
     print('\n완료! 이제 서버가 일요일~금요일 밤 9시(한국시간)에 알아서 만들고 예약합니다. 노트북은 꺼져 있어도 됩니다.')
     print('먼저 시험해 보려면 클라우드_시험.bat 을 실행하세요.')
     return 0
