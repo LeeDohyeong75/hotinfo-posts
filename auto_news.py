@@ -90,6 +90,7 @@ def ask(key, prompt, tools=None, json_mode=False):
             except RuntimeError as e:
                 last = e
                 s = str(e)
+                print('  (모델 %s 실패: %s)' % (m, s[:160]))
                 if 'HTTP 404' in s or 'model' in s.lower() or 'HTTP 400' in s:
                     continue
                 raise
@@ -475,6 +476,7 @@ def write_brief(key, item, article, n):
             return b
         except Exception as e:
             print('   (다시 쓰는 중: %s)' % str(e)[:120])
+            print('     [진단] 응답 앞부분:', text.replace('\n', ' ')[:300])
             feedback = '\n\n[이전 시도의 오류] %s\n이 오류를 고쳐서 JSON 을 다시 출력하세요.' % str(e)
     return None
 
