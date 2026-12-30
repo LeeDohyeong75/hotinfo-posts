@@ -99,6 +99,8 @@ def upload(folder, yt, when=None):
             res = run(None)
         else:
             raise
+    sn = res.get('snippet') or {}; st = res.get('status') or {}
+    print('  [확인] 채널: %s (%s) | 상태: %s / %s | 예약: %s' % (sn.get('channelTitle'), sn.get('channelId'), st.get('uploadStatus'), st.get('privacyStatus'), st.get('publishAt')))
     marker.write_text(json.dumps({'state': 'uploaded', 'video_id': res['id'], 'privacy': 'private',
                                   'publish_at': when.isoformat() if when else None,
                                   'title': title}, ensure_ascii=False), encoding='utf-8')
