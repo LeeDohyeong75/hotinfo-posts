@@ -81,14 +81,20 @@ def program_files():
 def upload_all():
     files = program_files()
     print('프로그램 파일 %d개를 서버에 올립니다. (처음에는 몇 분 걸립니다)' % len(files))
-    n = 0
+    n = 0; bad = []
     for i, p in enumerate(files, 1):
         rel = p.relative_to(HERE).as_posix()
-        try:
-            if Q.put(q(rel), p.read_bytes(), 'program'): n += 1
-        except Exception as e:
-            print('  실패:', rel, str(e)[:120]); return False
+        for attempt in range(6):             # 인터넷이 잠깐 끊겨도 같은 파일을 다시 시도합니다
+            try:
+                if Q.put(q(rel), p.read_bytes(), 'program'): n += 1
+                break
+            except Exception as e:
+                if attempt == 5: bad.append(rel); print('  실패:', rel, str(e)[:100])
+                else: time.sleep(2 + 3 * attempt)
         if i % 20 == 0: print('  %d/%d' % (i, len(files)))
+    if bad:
+        print('\n%d개 파일을 올리지 못했습니다. 인터넷 문제일 수 있으니 클라우드_켜기.bat 을 한 번 더 실행하세요. (이미 올라간 파일은 건너뜁니다)' % len(bad))
+        return False
     for name in ONCE:
         f = HERE / name
         if f.is_file() and not Q.gh('GET', Q.repo('/contents/' + q(name))):
