@@ -291,7 +291,7 @@ def strings_of(obj, skip=('url', 'id', 'checked_at', 'sources', 'footer_sources'
 
 UNIT = re.compile(r'(\d[\d,]*(?:\.\d+)?)\s?(시간|개월|가구|번|회|명|건|곳|개|원|%|퍼센트|세|대|km|㎞|kg|일|년|월|분|초|배|위)')
 
-YEARS_OK = {str(datetime.now(KST).year), str(datetime.now(KST).year + 1)}
+YEARS_OK = {str(datetime.now(KST).year + d) for d in (-1, 0, 1)}
 
 
 def check_numbers(brief, article):
@@ -316,6 +316,15 @@ def check_numbers(brief, article):
             if v in YEARS_OK: continue                              # 올해·내년 표기는 허용
             bad.append(n)
     return sorted(set(bad))
+
+REL_TIME = re.compile(r'올해|내년|작년|금년|명년|내후년|재작년|지난해|이번\s?(?:주|달)|다음\s?(?:주|달)|지난\s?(?:주|달)|이달|금주|오늘|내일(?!배움)|어제|모레')
+
+def check_relative(brief):
+    # 글은 만든 다음 날 이후에 올라가므로 '내년·오늘·내일' 같은 표현은 올라가는 날에는 틀린 말이 될 수 있습니다.
+    found = set()
+    for s in strings_of({k: brief[k] for k in ('topic', 'cover', 'sections', 'shorts', 'post') if k in brief}):
+        found.update(REL_TIME.findall(s))
+    return sorted(found)
 
 def _hd(i):
     if isinstance(i, dict):
@@ -429,11 +438,16 @@ def check_structure(b):
 def example_json():
     p = HERE / '주제' / 'minwage.json'
     if p.is_file():
-        return p.read_text(encoding='utf-8')
+        t = p.read_text(encoding='utf-8')
+        # 예시 글은 2026년 기준으로 쓰여 있어, 모델이 '올해·내년' 말투를 따라 하지 않도록 연도 숫자로 바꿔서 보여 줍니다.
+        for a, b2 in (('올해(2026)', '2026년'), ('내년(2027)', '2027년'), ('내년도', '2027년도'), ('올해', '2026년'), ('내년', '2027년'), ('작년', '2025년'), ('지난해', '2025년')):
+            t = t.replace(a, b2)
+        return t
     return '{}'
 
 def write_brief(key, item, article, n):
     today = datetime.now(KST).strftime('%Y-%m-%d')
+    pub = (datetime.now(KST) + timedelta(hours=10)).strftime('%Y-%m-%d')     # 가장 빠른 게시 예정일
     base = (
         '당신은 한국 생활정보 뉴스 채널 "핫정보 체크"의 작가입니다. 아래 [원문]에 적힌 사실만으로 인스타 카드뉴스(4개 섹션)와 '
         '유튜브 쇼츠 대본(8장면)을 JSON 하나로 쓰세요.\n'
@@ -450,15 +464,18 @@ def write_brief(key, item, article, n):
         '7. 최상위에 "illustration":{"cover":"...","closing":"..."} 를 영어로 추가합니다. 카드 표지와 마지막 장에 쓸 그림 설명이며, '
         '한국의 평범한 사람이나 주제를 상징하는 물건(서류, 달력, 돈, 스마트폰, 눈, 난방 등)을 부드럽고 친근하게 묘사합니다. '
         '글자·숫자·로고·실존 인물·기존 캐릭터는 넣지 않습니다. closing 은 사람 없이 물건만 묘사합니다.\n'
+        '8. 이 글은 %s 이후에 게시됩니다(게시 예정일). "올해·내년·작년·금년·오늘·내일·어제·이번 주·이번 달·다음 달" 같은 상대적 시간 표현은 쓰지 않고 연도와 날짜를 숫자로 씁니다(예: "2027년 1월 1일부터"). '
+        '원문의 "내년·올해"는 원문 작성일의 연도를 기준으로 연도 숫자로 바꿔 쓰되, 원문에 없는 날짜를 새로 만들지는 않습니다.\n'
+        '8-1. 원문이 알리는 신청·접수·납부·시행의 기한(마감일)이 게시 예정일보다 앞서 이미 끝났다면, 독자가 할 수 있는 일이 없는 글이므로 JSON 대신 {"error":"기한 지남"} 만 출력합니다. 기한이 게시 예정일과 같거나 이후일 때만 만듭니다.\n'
         '출력은 JSON 한 개만, 설명 없이.\n\n[형식 예시]\n%s\n\n[원문 주소] %s\n[원문 제목] %s\n[원문]\n%s\n'
-    ) % (today.replace('-', ''), n, today, item['url'], example_json(), item['url'], item.get('title', ''), article)
+    ) % (today.replace('-', ''), n, today, item['url'], pub, example_json(), item['url'], item.get('title', ''), article)
     feedback = ''
     for attempt in range(3):
         text = ask(key, base + feedback, json_mode=True)
         try:
             b = parse_json(text)
             if b.get('error'):
-                print('   본문 내용이 부족해 건너뜁니다.'); return None
+                print('   건너뜁니다: %s' % str(b.get('error'))[:40]); return None
             b['sources'] = [{'id': 'SRC', 'name': (b.get('sources') or [{}])[0].get('name') or '정부 공식 자료',
                              'checked_at': today, 'url': item['url']}]
             for sec in b['sections']:
@@ -473,6 +490,9 @@ def write_brief(key, item, article, n):
             bad = check_numbers(b, article)
             if bad:
                 raise ValueError('원문에 없는 숫자가 있습니다: ' + ', '.join(bad))
+            rel = check_relative(b)
+            if rel:
+                raise ValueError('상대적 시간 표현(%s)을 쓰지 마세요. 연도와 날짜를 숫자로 쓰세요(예: 2027년 1월 1일). 원문의 내년·올해는 원문 작성일의 연도 숫자로 바꿔 쓰세요.' % ', '.join(rel))
             return b
         except Exception as e:
             print('   (다시 쓰는 중: %s)' % str(e)[:120])
