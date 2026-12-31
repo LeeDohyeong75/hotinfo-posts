@@ -72,7 +72,7 @@ def main():
                 if (HERE / 'client_secret.json').is_file():
                     rc, t = run(f, '3 유튜브 예약', ['yt_upload.py', '--auto'], 60 * 60)
                     bad = rc != 0 or re.search(r'^실패', t, re.M)
-                    why = '유튜브 로그인이 풀렸습니다. 유튜브올리기.bat 을 한 번 실행해 로그인하세요.' if rc == 3 else ('' if not bad else '일부 영상이 올라가지 않았습니다. auto_log.txt 를 확인하세요.')
+                    why = {3: '유튜브 로그인 확인이 필요합니다. 내 컴퓨터에서 유튜브_다시로그인.bat 을 실행하세요.', 4: '유튜브 로그인이 핫정보 체크 채널이 아닙니다. 유튜브_다시로그인.bat 을 실행해 핫정보 체크를 고르세요.'}.get(rc) or ('' if not bad else '일부 영상이 올라가지 않았습니다. auto_log.txt 를 확인하세요.')
                     steps.append(('유튜브 예약', not bad, why or '완료'))
                 if CLOUD or (HERE / 'github_config.json').is_file():
                     rc, t = run(f, '4 인스타그램·쓰레드 예약', ['cloud_queue.py', '--yes'], 30 * 60)
