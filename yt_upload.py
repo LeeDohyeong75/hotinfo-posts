@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / 'output'
-SCOPE = 'https://www.googleapis.com/auth/youtube.upload'
+SCOPE = 'https://www.googleapis.com/auth/youtube.upload'     # 로그인 권한은 yt_login.py 가 정합니다
 TOKEN = ROOT / 'youtube_token.json'
 CLIENT = ROOT / 'client_secret.json'
 SCHED = ROOT / '예약시간.txt'
@@ -37,11 +37,10 @@ AUTO = '--auto' in sys.argv      # 사람이 없는 자동 실행: 질문·로�
 def creds():
     from google.oauth2.credentials import Credentials
     from google.auth.transport.requests import Request
-    from google_auth_oauthlib.flow import InstalledAppFlow
     c = None
     if TOKEN.exists():
         try:
-            c = Credentials.from_authorized_user_file(str(TOKEN), [SCOPE])
+            c = Credentials.from_authorized_user_file(str(TOKEN))      # 저장된 권한 그대로 사용
         except Exception:
             TOKEN.unlink(missing_ok=True)
     if c and c.expired and c.refresh_token:
@@ -54,15 +53,24 @@ def creds():
     if not c or not c.valid:
         if AUTO:
             raise RuntimeError('LOGIN_NEEDED')
-        if not CLIENT.exists():
-            print('client_secret.json 파일이 이 폴더에 없습니다.')
-            print('받아 두신 client_secret_...json 파일을 복사해서 이름을 client_secret.json 으로 바꿔 넣으세요.')
-            sys.exit(1)
-        flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT), [SCOPE])
-        print('브라우저가 열립니다. 핫정보 체크 채널의 구글 계정으로 로그인하고 허용해 주세요.')
-        c = flow.run_local_server(port=0)
-        TOKEN.write_text(c.to_json(), encoding='utf-8')
+        print('유튜브 로그인이 없거나 풀렸습니다. 먼저 "유튜브_다시로그인.bat" 을 실행해 로그인하세요.')
+        sys.exit(1)
     return c
+
+
+WANT = '핫정보'
+
+
+def channel_ok(yt):
+    """True: 핫정보 체크 채널 / False: 다른 채널 / None: 확인할 수 없음(옛 로그인이거나 인터넷 문제)."""
+    try:
+        items = yt.channels().list(part='snippet', mine=True).execute().get('items') or []
+    except Exception as e:
+        print('  (채널 확인 실패: %s)' % str(e)[:160])
+        return None
+    titles = [(i.get('snippet') or {}).get('title', '') for i in items]
+    print('  로그인된 유튜브 채널:', ', '.join(titles) or '(없음)')
+    return any(WANT in t for t in titles)
 
 
 def read_text(folder):
@@ -131,8 +139,13 @@ def main():
         yt = build('youtube', 'v3', credentials=creds())
     except RuntimeError as e:
         if 'LOGIN_NEEDED' in str(e):
-            print('실패: 유튜브 로그인이 풀렸습니다. 유튜브올리기.bat 을 한 번 직접 실행해 로그인해 주세요.'); return 3
+            print('실패: 유튜브 로그인이 풀렸습니다. 유튜브_다시로그인.bat 을 실행해 로그인해 주세요.'); return 3
         raise
+    ok = channel_ok(yt)
+    if ok is False:
+        print('실패: 로그인된 채널이 "핫정보 체크"가 아니어서 올리지 않았습니다. 유튜브_다시로그인.bat 을 실행해 핫정보 체크 채널을 고르세요.'); return 4
+    if ok is None:
+        print('실패: 어느 채널인지 확인하지 못해 올리지 않았습니다(옛 로그인이거나 인터넷 문제). 유튜브_다시로그인.bat 을 한 번 실행하세요.'); return 3
     for p, w in zip(todo, when):
         try:
             vid = upload(p, yt, w)
