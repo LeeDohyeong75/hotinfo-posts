@@ -17,9 +17,7 @@ if ACTIONS and '/' in os.environ.get('GITHUB_REPOSITORY', ''):
 WORKFLOW = """name: post
 on:
   schedule:
-    - cron: '0 22 * * *'
-    - cron: '45 2 * * *'
-    - cron: '45 8 * * *'
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
